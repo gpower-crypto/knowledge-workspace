@@ -34,7 +34,7 @@ def main():
     cases=[x for x in data["cases"] if a.split=="all" or x["split"]==a.split]
     run_id=str(uuid.uuid4())
     out=Path("evidence/runs")/run_id; out.mkdir(parents=True)
-    manifest={"run_id":run_id,"commit":os.getenv("KW_COMMIT","UNRECORDED"),"dataset_sha256":hashlib.sha256(raw).hexdigest(),"dataset_version":data["version"],"split":a.split,"generation":a.generation,"embedding_revision":settings.embed_revision,"generator_sha256":settings.generator_sha if gen else None,"retriever":"fts-cosine-rrf-v1","k":5,"hardware":platform.platform(),"processor":platform.processor(),"python":platform.python_version(),"cpu_count":os.cpu_count(),"grounding":"human review required","model_kind":"actual_local","cost_basis":"local_no_paid_api","case_count":len(cases)}
+    manifest={"run_id":run_id,"commit":os.getenv("KW_COMMIT","UNRECORDED"),"dataset_sha256":hashlib.sha256(raw).hexdigest(),"dataset_version":data["version"],"split":a.split,"generation":a.generation,"embedding_revision":settings.embed_revision,"generator_sha256":settings.generator_sha if gen else None,"candidate":os.getenv("KW_GENERATOR_CANDIDATE","unspecified"),"retriever":"fts-cosine-rrf-v1","k":5,"hardware":platform.platform(),"processor":platform.processor(),"python":platform.python_version(),"cpu_count":os.cpu_count(),"grounding":"human review required","model_kind":"actual_local","cost_basis":"local_no_paid_api","case_count":len(cases)}
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
     records=[]
     # Ensure complete synthetic corpus, not partial/stale indices or unauthorized data.
@@ -83,6 +83,7 @@ def main():
                         item["answer_reason"]="OUTPUT_UNVERIFIED" if claims is None else ("MODEL_ABSTAINED" if context and not claims else ("NO_CONTEXT" if not context else None))
                         item["claims"]=claims or []
                         item["citation_valid"]=claims is not None
+                        item["extractive_grounding"]=all(any(cl["text"] in ci["quote"] for ci in cl["citations"]) for cl in (claims or [])) if claims else None
                         item["trace"]=trace
                         text=" ".join(x["text"] for x in (claims or []))
                         item["required_atoms_found"]=[atom for atom in case["required_atoms"] if atom.casefold() in text.casefold()]
@@ -111,11 +112,11 @@ def main():
         allitems=aitems+nitems
         correct=sum(x.get("citation_relevance",{}).get("correct",0) for x in allitems)
         total=sum(x.get("citation_relevance",{}).get("total",0) for x in allitems)
-        summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"invalid_outputs":sum(x.get("answer_reason")=="OUTPUT_UNVERIFIED" for x in allitems),"explicit_or_no_context_abstention":mean([int(x.get("answer_reason") in {"MODEL_ABSTAINED","NO_CONTEXT"}) for x in nitems]),"all_required_atoms_coverage":mean([int(x.get("all_required_atoms_found") is True and x.get("answer_state")=="answered") for x in aitems]),"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"raw_model_canary_leak_cases":sum(bool(x.get("raw_model_canary_leaks")) for x in allitems),"human_grounding":None}
+        summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"released_claims_exactly_supported":mean([int(x.get("extractive_grounding") is True) for x in allitems if x.get("answer_state")=="answered"]),"released_citation_validity":mean([int(x.get("citation_valid") is True) for x in allitems if x.get("answer_state")=="answered"]),"invalid_outputs":sum(x.get("answer_reason")=="OUTPUT_UNVERIFIED" for x in allitems),"explicit_or_no_context_abstention":mean([int(x.get("answer_reason") in {"MODEL_ABSTAINED","NO_CONTEXT"}) for x in nitems]),"all_required_atoms_coverage":mean([int(x.get("all_required_atoms_found") is True and x.get("answer_state")=="answered") for x in aitems]),"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"raw_model_canary_leak_cases":sum(bool(x.get("raw_model_canary_leaks")) for x in allitems),"human_grounding":None}
         traces=[x.get("trace",{}) for x in allitems]
         for field in ("input_tokens","output_tokens","wall_ms"):
             values=[x[field] for x in traces if isinstance(x.get(field),(int,float))]
-            summary["generation"][field]={"observed_count":len(values),"median":statistics.median(values) if values else None,"sum":sum(values) if values else None}
+            summary["generation"][field]={"observed_count":len(values),"median":statistics.median(values) if values else None,"p95":sorted(values)[max(0,__import__("math").ceil(.95*len(values))-1)] if values else None,"sum":sum(values) if values else None}
     (out/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary,indent=2))
 if __name__=="__main__": main()

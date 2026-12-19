@@ -20,28 +20,38 @@ if sys.argv[1]=="embedding":
     emit({"KW_EMBED_REVISION":revision,"KW_EMBED_MODEL_DIR":str(root.resolve())})
     print(json.dumps(manifest))
 elif sys.argv[1]=="generation":
-    repo="Qwen/Qwen2.5-1.5B-Instruct-GGUF"
-    revision="91cad51170dc346986eccefdc2dd33a9da36ead9"
-    info=api.model_info(repo,revision=revision,token=False)
+    variant=sys.argv[2] if len(sys.argv)>2 else "small"
+    if variant=="small":
+        repo="Qwen/Qwen2.5-1.5B-Instruct-GGUF"
+        revision="91cad51170dc346986eccefdc2dd33a9da36ead9"
+    elif variant=="strong":
+        repo="unsloth/Qwen3-4B-Instruct-2507-GGUF"
+        revision=api.model_info(repo,token=False).sha
+    else: raise SystemExit("unknown model candidate")
+    info=api.model_info(repo,revision=revision,token=False,files_metadata=True)
     names=[x.rfilename for x in info.siblings if x.rfilename.lower().endswith("q4_k_m.gguf")]
     if len(names)!=1: raise RuntimeError("expected one Q4_K_M file")
     gguf=pathlib.Path(hf_hub_download(repo,names[0],revision=revision,local_dir="models/generator",token=False))
     sha=digest(gguf)
-    if sha!="6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e": raise RuntimeError("generator artifact mismatch")
+    if variant=="small" and sha!="6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e": raise RuntimeError("generator artifact mismatch")
+    upstream=next(x for x in info.siblings if x.rfilename==names[0]); expected=getattr(getattr(upstream,"lfs",None),"sha256",None)
+    if variant=="strong" and (not expected or expected!=sha): raise RuntimeError("strong candidate upstream hash mismatch")
     tag="b13516"
     asset=f"llama-{tag}-bin-ubuntu-x64.tar.gz"
     url=f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{asset}"
     archive=pathlib.Path("models")/asset
     request=urllib.request.Request(url,headers={"User-Agent":"knowledge-workspace-ci"})
-    with urllib.request.urlopen(request,timeout=60) as r,archive.open("wb") as f:
-        import shutil
-        shutil.copyfileobj(r,f)
+    if not archive.exists():
+        with urllib.request.urlopen(request,timeout=60) as r,archive.open("wb") as f:
+            import shutil
+            shutil.copyfileobj(r,f)
     if digest(archive)!="134b9f01012e0fc317a8cea0bf80dc5702a6a1869253f76d30568a967a64e645": raise RuntimeError("runtime artifact mismatch")
     root=pathlib.Path("models/runtime");root.mkdir(exist_ok=True)
     with tarfile.open(archive) as t: t.extractall(root,filter="data")
     server=next(root.rglob("llama-server"));server.chmod(0o755)
     manifest={"generator_repo":repo,"generator_revision":revision,"generator_file":names[0],"generator_sha256":sha,"runtime_tag":tag,"runtime_asset":asset,"runtime_sha256":digest(archive)}
-    (out/"generation-manifest.json").write_text(json.dumps(manifest,indent=2))
+    manifest["variant"]=variant
+    (out/f"generation-manifest-{variant}.json").write_text(json.dumps(manifest,indent=2))
     emit({"KW_GENERATOR_SHA256":sha,"KW_GGUF_PATH":str(gguf.resolve()),"KW_LLAMA_SERVER":str(server.resolve()),"LD_LIBRARY_PATH":str(server.parent.resolve())+":"+os.environ.get("LD_LIBRARY_PATH","")})
     print(json.dumps(manifest))
 else: raise SystemExit("embedding or generation required")

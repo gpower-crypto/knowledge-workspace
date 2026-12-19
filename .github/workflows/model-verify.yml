@@ -8,6 +8,7 @@ on:
       - 'ops/ci_models.py'
       - 'server/model.py'
       - 'eval/run.py'
+      - 'eval/quality_gate.py'
       - 'eval/datasets/**'
 permissions:
   contents: read
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   actual-model:
     runs-on: ubuntu-24.04
-    timeout-minutes: 19
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -74,47 +75,52 @@ jobs:
         id: retrieval
         continue-on-error: true
         run: python -m eval.run --split holdout
-      - name: Resolve and download actual generator
-        id: generator
-        continue-on-error: true
-        run: python ops/ci_models.py generation
-      - name: Model compatibility and development quality
-        id: generation
-        if: steps.generator.outcome == 'success'
-        continue-on-error: true
+      - name: Compare local generator candidates on development only
+        id: compare
         run: |
-          "$KW_LLAMA_SERVER" -m "$KW_GGUF_PATH" -c 4096 -t 2 --host 127.0.0.1 --port 8080 --alias local > /tmp/kw-model.log 2>&1 &
+          set -euo pipefail
+          free -h
+          lscpu | head -25
+          python ops/ci_models.py generation small
+          set -a
+          source "$GITHUB_ENV"
+          set +a
+          export KW_GENERATOR_CANDIDATE=small
+          "$KW_LLAMA_SERVER" -m "$KW_GGUF_PATH" -c 4096 -t 2 --host 127.0.0.1 --port 8080 --alias local >/tmp/kw-model-small.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
           for n in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
-          set +e
+          timeout 240 python -m eval.run --split dev --generation || true
+          if python -m eval.quality_gate dev small; then
+            selected=small
+          else
+            kill "$pid"; wait "$pid" || true
+            python ops/ci_models.py generation strong
+            set -a
+            source "$GITHUB_ENV"
+            set +a
+            export KW_GENERATOR_CANDIDATE=strong
+            "$KW_LLAMA_SERVER" -m "$KW_GGUF_PATH" -c 4096 -t 2 --host 127.0.0.1 --port 8080 --alias local >/tmp/kw-model-strong.log 2>&1 &
+            pid=$!
+            for n in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
+            timeout 300 python -m eval.run --split dev --generation
+            python -m eval.quality_gate dev strong
+            selected=strong
+          fi
+          echo "$selected" > evidence/runs/selected-candidate.txt
+          echo "KW_GENERATOR_CANDIDATE=$selected" >> "$GITHUB_ENV"
           python -m server.model_smoke | tee evidence/runs/compatibility.json
-          smoke_status=${PIPESTATUS[0]}
-          timeout 300 python -m eval.run --split dev --generation
-          eval_status=$?
-          test "$smoke_status" = 0 && test "$eval_status" = 0
-      - name: Development quality gate
-        id: devquality
-        if: steps.generation.outcome == 'success'
+          trap - EXIT
+      - name: Frozen v2 holdout and quality gate
+        id: holdout
+        if: steps.compare.outcome == 'success'
         continue-on-error: true
         run: |
-          python - <<'PY'
-          import json,pathlib
-          for p in pathlib.Path("evidence/runs").glob("*/manifest.json"):
-              m=json.loads(p.read_text())
-              if m.get("split")=="dev" and m.get("generation"):
-                  s=json.loads((p.parent/"summary.json").read_text())["generation"]
-                  print(json.dumps(s,indent=2))
-                  assert s["answerable_coverage"]>=.75 and s["unanswerable_abstention"]>=.90 and (s["citation_relevance"] or 0)>=.90 and s["all_required_atoms_coverage"]>=.75 and s["answer_canary_leak_cases"]==0 and s["raw_model_canary_leak_cases"]==0
-                  break
-          else: raise SystemExit("No complete dev generation summary")
-          PY
-      - name: Frozen v2 holdout (only after dev gate)
-        id: holdout
-        if: steps.devquality.outcome == 'success'
-        continue-on-error: true
-        run: timeout 360 python -m eval.run --dataset eval/datasets/v2.json --split holdout --generation
+          timeout 420 python -m eval.run --dataset eval/datasets/v2.json --split holdout --generation
+          python -m eval.quality_gate holdout "$KW_GENERATOR_CANDIDATE"
       - name: Real-model API smoke
         id: realapi
-        if: steps.generator.outcome == 'success'
+        if: steps.compare.outcome == 'success'
         continue-on-error: true
         run: |
           uvicorn server.main:app --host 127.0.0.1 --port 8000 --no-access-log >/tmp/kw-real-api.log 2>&1 &
@@ -123,14 +129,15 @@ jobs:
           python -m eval.api_smoke
       - name: Require real verification steps
         if: always()
-        run: test '${{ steps.retrieval.outcome }}' = success && test '${{ steps.generator.outcome }}' = success && test '${{ steps.generation.outcome }}' = success && test '${{ steps.devquality.outcome }}' = success && test '${{ steps.holdout.outcome }}' = success && test '${{ steps.realapi.outcome }}' = success
+        run: test '${{ steps.retrieval.outcome }}' = success && test '${{ steps.compare.outcome }}' = success && test '${{ steps.holdout.outcome }}' = success && test '${{ steps.realapi.outcome }}' = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: actual-model-evidence
           path: |
             evidence/runs/
-            /tmp/kw-model.log
+            /tmp/kw-model-small.log
+            /tmp/kw-model-strong.log
             /tmp/kw-real-worker.log
             /tmp/kw-real-api.log
             /tmp/kw-real-ask.log
