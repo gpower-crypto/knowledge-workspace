@@ -9,12 +9,12 @@ def enqueue(c,t,kind,user,key,payload):
     digest=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     # Serialize queue decisions per tenant; all callers use this boundary.
     execute(c,"SELECT tenant_id FROM source WHERE tenant_id=:t FOR UPDATE",t=t)
-    previous=one(c,"SELECT * FROM job WHERE tenant_id=:t AND user_id IS NOT DISTINCT FROM :u AND idem_key=:k",t=t,u=user,k=key)
+    previous=one(c,"SELECT * FROM job WHERE tenant_id=:t AND user_id IS NOT DISTINCT FROM CAST(:u AS uuid) AND idem_key=:k",t=t,u=user,k=key)
     if previous:
         if previous["payload_hash"]!=digest: raise HTTPException(409,"IDEMPOTENCY_MISMATCH")
         return previous
     active=one(c,"""SELECT * FROM job WHERE tenant_id=:t AND kind=:kind AND state IN ('queued','running')
-        AND (:kind='sync' OR user_id=:u)""",t=t,kind=kind,u=user)
+        AND (:kind='sync' OR user_id=CAST(:u AS uuid))""",t=t,kind=kind,u=user)
     if active:
         if kind=="sync": return active
         raise HTTPException(409,"QUESTION_IN_PROGRESS")

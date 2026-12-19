@@ -1,12 +1,18 @@
-name: Verify candidate (manual, confirm free quota first)
+name: Integrated candidate verification
 on:
   workflow_dispatch:
+  push:
+    branches: [implementation/integrated-candidate]
+    paths-ignore: ['docs/**', 'README.md']
+concurrency:
+  group: kw-integrated-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   deterministic:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -26,31 +32,53 @@ jobs:
       KW_SESSION_SECRET: test-only-secret-at-least-thirty-two-characters
       KW_LOCAL_PASSWORD: synthetic-test-password
       KW_PROVIDER: simulator
+      KW_ORIGIN: http://127.0.0.1:5173
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install fastapi==0.115.12 uvicorn==0.34.2 pydantic==2.11.4 SQLAlchemy==2.0.40 'psycopg[binary]==3.2.9' alembic==1.15.2 pypdf==5.4.0 httpx==0.28.1 argon2-cffi==23.1.0 pytest==8.3.5
+      - run: pip freeze > /tmp/kw-pip-resolved.txt
       - run: python -m compileall -q server eval tests
       - run: alembic upgrade head
-      - run: python -m pytest
+      - name: Backend tests
+        id: backend
+        continue-on-error: true
+        run: python -m pytest
+      - name: Reset browser fixture
+        if: success() || failure()
+        run: |
+          python -c 'from server.db import tx,execute; exec("with tx() as c: execute(c,\"TRUNCATE tenant CASCADE\")")'
+          python -m server.seed seed
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - run: npm install --prefix web --no-audit --no-fund
+      - run: npm ls --prefix web --all --json > /tmp/kw-npm-resolved.json
       - run: npm run build --prefix web
       - run: npm test --prefix web
-      - run: npx --prefix web playwright install --with-deps chromium
+      - run: cd web && npx playwright install --with-deps chromium
       - run: |
           uvicorn server.main:app --host 127.0.0.1 --port 8000 --no-access-log >/tmp/kw-api.log 2>&1 &
           python -m tests.browser_worker >/tmp/kw-worker.log 2>&1 &
           npm run dev --prefix web >/tmp/kw-web.log 2>&1 &
           for n in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/health/ready && break; sleep 1; done
           npm run test:browser --prefix web
+      - name: Require backend tests
+        if: always()
+        run: test '${{ steps.backend.outcome }}' = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: deterministic-browser-evidence
-          path: web/test-results
+          path: |
+            web/test-results
+            web/package-lock.json
+            /tmp/kw-pip-resolved.txt
+            /tmp/kw-npm-resolved.json
+            /tmp/kw-api.log
+            /tmp/kw-worker.log
+            /tmp/kw-web.log
+          retention-days: 5
           if-no-files-found: ignore

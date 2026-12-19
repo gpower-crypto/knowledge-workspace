@@ -1,0 +1,90 @@
+name: Bounded real CPU model verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [implementation/integrated-candidate]
+    paths:
+      - '.github/workflows/model-verify.yml'
+      - 'ops/ci_models.py'
+      - 'server/model.py'
+      - 'eval/run.py'
+      - 'eval/datasets/**'
+permissions:
+  contents: read
+concurrency:
+  group: kw-model-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: kw
+          POSTGRES_PASSWORD: kw-model-test
+          POSTGRES_DB: kw
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U kw -d kw"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql+psycopg://kw:kw-model-test@127.0.0.1:5432/kw
+      KW_PROFILE: local
+      KW_PROVIDER: simulator
+      KW_SESSION_SECRET: synthetic-model-test-secret-not-production
+      KW_LOCAL_PASSWORD: synthetic-model-test-password
+      KW_SYNTHETIC_EVAL: '1'
+      KW_COMMIT: ${{ github.sha }}
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: CPU dependencies
+        run: |
+          pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -e '.[test]'
+          mkdir -p evidence/runs
+          pip freeze > evidence/runs/pip-resolved.txt
+      - name: Resolve and download public model artifacts
+        run: python ops/ci_models.py
+      - name: Migrate and seed
+        run: alembic upgrade head && python -m server.seed seed
+      - name: Run local models and build actual embeddings
+        run: |
+          "$KW_LLAMA_SERVER" -m "$KW_GGUF_PATH" -c 4096 -t 2 --host 127.0.0.1 --port 8080 > /tmp/kw-model.log 2>&1 &
+          for n in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
+          python -m server.model_smoke | tee evidence/runs/compatibility.json
+          python -m server.worker >/tmp/kw-real-worker.log 2>&1 &
+          python - <<'PY'
+          import time
+          from server.db import tx,one
+          for _ in range(90):
+              with tx() as c:
+                  n=one(c,"SELECT count(*) AS n FROM document WHERE state='ready'")['n']
+              if n==24: break
+              time.sleep(2)
+          else: raise SystemExit("index did not become ready")
+          PY
+      - name: Actual retrieval baseline and hybrid
+        run: python -m eval.run --split holdout
+      - name: Actual generation dev smoke (bounded)
+        if: success() || failure()
+        run: timeout 420 python -m eval.run --split dev --generation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-model-evidence
+          path: |
+            evidence/runs/
+            /tmp/kw-model.log
+            /tmp/kw-real-worker.log
+          retention-days: 5
+          if-no-files-found: warn

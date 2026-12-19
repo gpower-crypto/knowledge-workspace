@@ -1,0 +1,2 @@
+# Remote verification authority
+Owner authorized push-triggered standard GitHub-hosted runners on 2026-12-19 within existing free allowances. Recovered CommerceOS successful W0 run 50500708594 and its push-triggered workflow; use bounded timeouts, cancellation and actual job evidence. Model job separate, CPU only, public model artifacts, no inference APIs or provisioning. Exact artifact hashes recorded at runtime. Free allowance balance not visible via connector; no paid runner or spending authorization. Draft PR remains unmerged.
