@@ -2,7 +2,7 @@
 
 Permission-aware document answers with inspectable evidence.
 
-**Status: owner-approved design, implementation authorized.** No application, test results, model benchmark or deployment exists yet.
+**Status: implementation candidate; release not verified.** Local simulator, API, worker and web client code exist. Six pure tests passed on hash-matched files; real database, model and browser checks blocked in this execution environment. External production integration is not enabled. See [implementation status](docs/implementation-status.md) and [local execution](docs/local-execution.md).
 
 - [Product & UX](docs/product.md) · [Visual proposals](docs/design/wireframes.svg)
 - [Architecture and decisions](docs/architecture.md)

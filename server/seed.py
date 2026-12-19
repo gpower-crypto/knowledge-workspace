@@ -27,7 +27,7 @@ def seed():
                 execute(c,"INSERT INTO sim_change(tenant_id,file_id) VALUES(:t,:id)",t=uid(d["tenant"]),id=d["id"])
     print("Synthetic source seeded; worker will synchronize.")
 
-def mutate(tenant,file_id,revoke=None,delete=False,fault=None,clear_fault=False):
+def mutate(tenant,file_id,revoke=None,delete=False,fault=None,clear_fault=False,replace_text=None):
     if settings.profile not in {"local","test"}:
         raise RuntimeError("simulation not permitted")
     t=uid(tenant)
@@ -42,8 +42,12 @@ def mutate(tenant,file_id,revoke=None,delete=False,fault=None,clear_fault=False)
                 raise ValueError("fixture file not found")
             if revoke:
                 execute(c,"UPDATE sim_file SET acl=array_remove(acl,:p) WHERE tenant_id=:t AND file_id=:id",t=t,id=file_id,p=revoke)
+            if replace_text is not None:
+                f=one(c,"SELECT format FROM sim_file WHERE tenant_id=:t AND file_id=:id",t=t,id=file_id)
+                body=synthetic_pdf(replace_text) if f['format']=='pdf' else replace_text.encode()
+                execute(c,"UPDATE sim_file SET body=:body,version=version+1 WHERE tenant_id=:t AND file_id=:id",t=t,id=file_id,body=body)
             if delete:
-                execute(c,"UPDATE sim_file SET removed=true,version=version+1 WHERE tenant_id=:t AND file_id=:id",t=t,id=file_id)
+                execute(c,"UPDATE sim_file SET removed=true,version=version+1,body=decode('','hex') WHERE tenant_id=:t AND file_id=:id",t=t,id=file_id)
             execute(c,"INSERT INTO sim_change(tenant_id,file_id,removed) VALUES(:t,:id,:removed)",t=t,id=file_id,removed=delete)
         execute(c,"UPDATE source SET epoch=epoch+1,state='stale',verified_at=NULL WHERE tenant_id=:t",t=t)
 
@@ -52,7 +56,7 @@ if __name__=="__main__":
     p.add_argument("action",choices=["seed","mutate"])
     p.add_argument("--tenant",default="northstar")
     p.add_argument("--file",default="finance")
-    p.add_argument("--revoke"); p.add_argument("--delete",action="store_true"); p.add_argument("--fault"); p.add_argument("--clear-fault",action="store_true")
+    p.add_argument("--replace-text"); p.add_argument("--revoke"); p.add_argument("--delete",action="store_true"); p.add_argument("--fault"); p.add_argument("--clear-fault",action="store_true")
     a=p.parse_args()
     if a.action=="seed": seed()
-    else: mutate(a.tenant,a.file,a.revoke,a.delete,a.fault,a.clear_fault)
+    else: mutate(a.tenant,a.file,a.revoke,a.delete,a.fault,a.clear_fault,a.replace_text)

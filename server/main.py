@@ -164,7 +164,7 @@ def documents(req:Request,cursor:str|None=None,q:str="",limit:int=25):
     pos=decode_cursor(u,"documents",cursor,q)
     with tx(t) as c:
         fresh(c,t,True)
-        result=rows(c,"SELECT * FROM ("+ELIGIBLE+""") e WHERE (:pos IS NULL OR document_id>CAST(:pos AS uuid))
+        result=rows(c,"SELECT * FROM ("+ELIGIBLE+""") e WHERE (CAST(:pos AS uuid) IS NULL OR document_id>CAST(:pos AS uuid))
           AND position(lower(:q) in lower(title))>0 ORDER BY document_id LIMIT :lim""",t=t,p=u["permission_id"],pos=pos,q=q,lim=limit+1)
         items=[{"id":x["document_id"],"title":x["title"],"format":x["format"],"version_id":x["version_id"],"indexed_at":x["indexed_at"]} for x in result[:limit]]
         return {"items":items,"next_cursor":encode_cursor(u,"documents",str(items[-1]["id"]),q) if len(result)>limit else None}
@@ -179,7 +179,16 @@ def document(id:str,req:Request):
     with tx(t) as c:
         d=doc(c,u,id)
         locations=rows(c,"SELECT id AS location_id,location_label AS label FROM chunk WHERE tenant_id=:t AND version_id=:v ORDER BY ordinal",t=t,v=d["version_id"])
-        return {"id":d["document_id"],"title":d["title"],"format":d["format"],"version_id":d["version_id"],"locations":[dict(x) for x in locations]}
+        return {"id":d["document_id"],"title":d["title"],"format":d["format"],"version_id":d["version_id"],"locations":[dict(x) for x in locations],"source_url":P+"/documents/"+str(d["document_id"])+"/original"}
+@app.get(P+"/documents/{id}/original")
+def original(id:str,req:Request):
+    u=user(req); t=u["tenant_id"]
+    with tx(t) as c:
+        d=doc(c,u,id)
+        f=one(c,"SELECT body,format FROM sim_file WHERE tenant_id=:t AND file_id=:id AND NOT removed",t=t,id=d["provider_id"])
+        if not f: raise HTTPException(404,"NOT_FOUND")
+        mime="application/pdf" if f["format"]=="pdf" else "text/plain; charset=utf-8"
+        return Response(bytes(f["body"]),media_type=mime,headers={"Content-Security-Policy":"sandbox; default-src 'none'","Content-Disposition":"inline","Cache-Control":"no-store"})
 @app.get(P+"/documents/{id}/locations/{location}")
 def location(id:str,location:str,req:Request):
     u=user(req); t=u["tenant_id"]
@@ -195,7 +204,7 @@ def history(req:Request,cursor:str|None=None,limit:int=25):
     pos=decode_cursor(u,"answers",cursor)
     with tx(t) as c:
         result=rows(c,"""SELECT * FROM answer WHERE tenant_id=:t AND user_id=:u AND
-          (:pos IS NULL OR (created_at,id)<(SELECT created_at,id FROM answer WHERE tenant_id=:t AND user_id=:u AND id=CAST(:pos AS uuid)))
+          (CAST(:pos AS uuid) IS NULL OR (created_at,id)<(SELECT created_at,id FROM answer WHERE tenant_id=:t AND user_id=:u AND id=CAST(:pos AS uuid)))
           ORDER BY created_at DESC,id DESC LIMIT :lim""",t=t,u=u["id"],pos=pos,lim=limit+1)
         items=[]
         for a in result[:limit]:
@@ -219,7 +228,10 @@ def citation(id:str,citation_id:str,req:Request):
     with tx(t) as c:
         a=get_answer(c,u,id)
         if not answer_visible(c,t,u,a): raise HTTPException(404,"NOT_FOUND")
-        return citation_detail(c,t,a,citation_id)
+        result=citation_detail(c,t,a,citation_id)
+        result["source_url"]=P+"/documents/"+str(result["document_id"])+"/original"
+        if result["location"]["kind"]=="page": result["source_url"]+="#page="+result["location"]["label"].split()[-1]
+        return result
 @app.delete(P+"/answers/{id}",status_code=204)
 def remove(id:str,req:Request):
     u=mut(req); t=u["tenant_id"]

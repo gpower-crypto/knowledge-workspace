@@ -7,15 +7,24 @@ from server.jobs import claim,schedule,finish,current
 from server.model import Embedding,Generator
 from server.sync import sync
 from server.answers import run_question
+from server.maintenance import cleanup
 
 log=logging.getLogger("kw.worker")
 def main():
     settings.validate()
     embedding=Embedding()
-    # Indexing remains available if the generation runtime is unreachable.
-    generator=Generator()
+    # Do not block ingestion if generation configuration/runtime is unavailable.
+    class LazyGenerator:
+        def generate(self,question,context):
+            return Generator().generate(question,context)
+    generator=LazyGenerator()
+    last_cleanup=0
     while True:
         try:
+            with tx() as c:
+                execute(c,"INSERT INTO worker_health(id,last_seen) VALUES('worker',now()) ON CONFLICT(id) DO UPDATE SET last_seen=now()")
+            if time.monotonic()-last_cleanup>300:
+                cleanup(); last_cleanup=time.monotonic()
             schedule()
             j=claim()
             if not j:

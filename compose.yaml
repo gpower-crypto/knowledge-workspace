@@ -3,14 +3,16 @@ services:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: kw
-      POSTGRES_USER: kw
+      POSTGRES_USER: kw_admin
       POSTGRES_PASSWORD: ${KW_DB_PASSWORD:?Set KW_DB_PASSWORD}
+      KW_APP_DB_PASSWORD: ${KW_APP_DB_PASSWORD:?Set KW_APP_DB_PASSWORD}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - kw_data:/var/lib/postgresql/data
+      - ./ops/init-runtime.sh:/docker-entrypoint-initdb.d/10-runtime.sh:ro
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U kw -d kw"]
+      test: ["CMD-SHELL","pg_isready -U kw_admin -d kw"]
       interval: 3s
       timeout: 3s
       retries: 15

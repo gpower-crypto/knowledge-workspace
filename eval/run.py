@@ -37,9 +37,10 @@ def main():
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
     records=[]
     # Ensure complete synthetic corpus, not partial/stale indices or unauthorized data.
-    with tx() as c:
-        for tenant in ("northstar","harbor"):
-            t=uid(tenant); fresh(c,t)
+    for tenant in ("northstar","harbor"):
+        t=uid(tenant)
+        with tx(t) as c:
+            fresh(c,t)
             expected={d["id"] for d in data["documents"] if d["tenant"]==tenant}
             actual={d["provider_id"] for d in rows(c,"SELECT provider_id FROM document WHERE tenant_id=:t AND state='ready'",t=t)}
             if actual!=expected: raise RuntimeError("index does not match frozen corpus; use clean synthetic seed")
@@ -98,7 +99,7 @@ def main():
         items=[r["results"][method] for r in records]
         answerable=[r["results"][method] for r in records if r["expected"]=="answered"]
         lat=[x["retrieval_ms"] for x in items if "retrieval_ms" in x]
-        summary[method]={"recall_at_5":mean([x.get("recall_at_5") or 0 for x in answerable]),"mrr_at_5":mean([x.get("mrr_at_5") or 0 for x in answerable]),"retrieval_median_ms":statistics.median(lat) if lat else None,"errors":sum("error" in x for x in items),"retrieval_canary_leak_cases":sum(bool(x.get("retrieval_canary_leaks")) for x in items)}
+        summary[method]={"recall_at_5":mean([x.get("recall_at_5") or 0 for x in answerable]),"mrr_at_5":mean([x.get("mrr_at_5") or 0 for x in answerable]),"retrieval_median_ms":statistics.median(lat) if lat else None,"retrieval_p95_ms":sorted(lat)[max(0, __import__("math").ceil(.95*len(lat))-1)] if lat else None,"errors":sum("error" in x for x in items),"retrieval_canary_leak_cases":sum(bool(x.get("retrieval_canary_leaks")) for x in items)}
     if gen:
         aitems=[r["results"]["hybrid"] for r in records if r["expected"]=="answered"]
         nitems=[r["results"]["hybrid"] for r in records if r["expected"]=="abstained"]
@@ -106,6 +107,10 @@ def main():
         correct=sum(x.get("citation_relevance",{}).get("correct",0) for x in allitems)
         total=sum(x.get("citation_relevance",{}).get("total",0) for x in allitems)
         summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"human_grounding":None}
+        traces=[x.get("trace",{}) for x in allitems]
+        for field in ("input_tokens","output_tokens","wall_ms"):
+            values=[x[field] for x in traces if isinstance(x.get(field),(int,float))]
+            summary["generation"][field]={"observed_count":len(values),"median":statistics.median(values) if values else None,"sum":sum(values) if values else None}
     (out/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary,indent=2))
 if __name__=="__main__": main()

@@ -2,7 +2,8 @@
 import uuid
 from server.db import tx,one,rows,execute
 from server.jobs import current,stage,finish
-from server.ingest import extract,chunks,digest
+from server.ingest import chunks,digest
+from server.extract_isolated import extract_bounded
 from server.retrieval import vector_literal
 from server.settings import settings
 
@@ -12,7 +13,7 @@ def sync(j,embedding):
     t=j["tenant_id"]
     if not stage(j,"reconciling"): return
     with tx(t) as c:
-        s=one(c,"SELECT *,last_success_at IS NULL OR last_success_at<now()-interval '1 hour' AS full_due FROM source WHERE tenant_id=:t FOR UPDATE",t=t)
+        s=one(c,"SELECT *,last_full_at IS NULL OR last_full_at<now()-interval '1 hour' AS full_due FROM source WHERE tenant_id=:t FOR UPDATE",t=t)
         if not current(c,j,True): return
         fault=one(c,"SELECT code FROM sim_fault WHERE tenant_id=:t",t=t)
         if fault and fault["code"]!="INVALID_CURSOR":
@@ -50,14 +51,14 @@ def sync(j,embedding):
               provider_version=excluded.provider_version,acl_generation=excluded.acl_generation,state=excluded.state,
               acl=excluded.acl,current_version_id=excluded.current_version_id""",t=t,id=d,provider=f["file_id"],title=f["title"],fmt=f["format"],version=f["version"],generation=generation,state=state,acl=acl,current=old["current_version_id"] if state=="ready" else None)
         execute(c,"""UPDATE source SET state='healthy',cursor=:cursor,verified_at=now(),last_success_at=now(),
-          error_code=NULL,epoch=epoch+:bump WHERE tenant_id=:t""",t=t,cursor=head,bump=int(changed))
+          error_code=NULL,last_full_at=CASE WHEN :full THEN now() ELSE last_full_at END,epoch=epoch+:bump WHERE tenant_id=:t""",t=t,cursor=head,bump=int(changed),full=bool(full))
         todo=rows(c,"""SELECT d.id,d.provider_id,d.provider_version,d.acl_generation,d.format,f.body
           FROM document d JOIN sim_file f ON (f.tenant_id,f.file_id)=(d.tenant_id,d.provider_id)
           WHERE d.tenant_id=:t AND d.state='indexing' AND NOT f.removed ORDER BY d.id""",t=t)
     for d in todo:
         if not stage(j,"indexing"): return
         try:
-            spans=chunks(extract(bytes(d["body"]),d["format"]),embedding.tokenizer)
+            spans=chunks(extract_bounded(bytes(d["body"]),d["format"]),embedding.tokenizer)
             vectors=embedding.embed([x["body"] for x in spans])
             if len(spans)!=len(vectors): raise ValueError("EMBEDDING_COUNT")
         except (ValueError,UnicodeError):

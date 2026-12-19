@@ -12,10 +12,14 @@ def rank(c,t,p,question,embedding=None,method="hybrid",k=5):
     base="WITH eligible AS MATERIALIZED ("+ELIGIBLE+"""), scoped AS MATERIALIZED (
       SELECT ch.id,ch.body,ch.location_label,ch.start_offset,ch.end_offset,e.document_id,e.version_id,e.acl_generation
       ,ch.search_vector,ch.embedding FROM eligible e JOIN chunk ch ON ch.tenant_id=:t AND ch.version_id=e.version_id) """
-    lex=rows(c,base+"""SELECT id,body,location_label,start_offset,end_offset,document_id,version_id,acl_generation,
-      ts_rank_cd(search_vector,websearch_to_tsquery('english',:q)) AS score
-      FROM scoped WHERE search_vector @@ websearch_to_tsquery('english',:q)
-      ORDER BY score DESC,id LIMIT 20""",t=t,p=p,q=question)
+    # OR over normalized lexemes is a practical keyword baseline for natural-language questions.
+    # No evaluation results were observed when selecting this baseline.
+    lex=rows(c,base+""", query AS (
+      SELECT to_tsquery('simple',coalesce(string_agg(quote_literal(term),' | '),'')) AS query
+      FROM unnest(tsvector_to_array(to_tsvector('english',:q))) AS term)
+      SELECT id,body,location_label,start_offset,end_offset,document_id,version_id,acl_generation,
+      ts_rank_cd(search_vector,query.query) AS score FROM scoped CROSS JOIN query
+      WHERE search_vector @@ query.query ORDER BY score DESC,id LIMIT 20""",t=t,p=p,q=question)
     sem=[]
     if method=="hybrid":
         sem=rows(c,base+"""SELECT id,body,location_label,start_offset,end_offset,document_id,version_id,acl_generation,
