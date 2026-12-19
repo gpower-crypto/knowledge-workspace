@@ -6,11 +6,13 @@ from server.ingest import chunks,digest
 from server.extract_isolated import extract_bounded
 from server.retrieval import vector_literal
 from server.settings import settings
+from server.drive_runtime import refresh_snapshot
 
 def uid(t,key): return str(uuid.uuid5(uuid.NAMESPACE_URL,f"kw:{t}:{key}"))
 
 def sync(j,embedding):
     t=j["tenant_id"]
+    if settings.provider=="drive" and not refresh_snapshot(j): return
     if not stage(j,"reconciling"): return
     with tx(t) as c:
         s=one(c,"SELECT *,last_full_at IS NULL OR last_full_at<now()-interval '1 hour' AS full_due FROM source WHERE tenant_id=:t FOR UPDATE",t=t)

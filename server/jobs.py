@@ -4,6 +4,7 @@ import json
 import uuid
 from fastapi import HTTPException
 from server.db import tx,one,rows,execute
+from server.settings import settings
 
 def enqueue(c,t,kind,user,key,payload):
     digest=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":")).encode()).hexdigest()
@@ -57,10 +58,10 @@ def schedule():
     with tx() as c:
         # Bounded exhausted jobs must not remain active forever.
         execute(c,"UPDATE job SET state='failed',stage='failed',error_code='LEASE_EXHAUSTED',payload='{}',updated_at=now() WHERE state='running' AND lease_until<now() AND attempt>=5")
-        pending=rows(c,"""SELECT s.tenant_id FROM source s WHERE
+        pending=rows(c,"""SELECT s.tenant_id FROM source s WHERE s.provider_kind=:provider AND
           (s.verified_at IS NULL OR s.verified_at<now()-interval '30 seconds')
           AND NOT EXISTS(SELECT 1 FROM job j WHERE j.tenant_id=s.tenant_id AND j.kind='sync'
-            AND (j.state IN ('queued','running') OR j.updated_at>now()-interval '15 seconds'))""")
+            AND (j.state IN ('queued','running') OR j.updated_at>now()-interval '15 seconds'))""",provider=settings.provider)
     for item in pending:
         t=item["tenant_id"]
         with tx(t) as c:

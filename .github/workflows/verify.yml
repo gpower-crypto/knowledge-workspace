@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install fastapi==0.115.12 uvicorn==0.34.2 pydantic==2.11.4 SQLAlchemy==2.0.40 'psycopg[binary]==3.2.9' alembic==1.15.2 pypdf==5.4.0 httpx==0.28.1 argon2-cffi==23.1.0 pytest==8.3.5
+      - run: pip install fastapi==0.115.12 uvicorn==0.34.2 pydantic==2.11.4 SQLAlchemy==2.0.40 'psycopg[binary]==3.2.9' alembic==1.15.2 pypdf==5.4.0 httpx==0.28.1 argon2-cffi==23.1.0 cryptography==44.0.3 google-auth==2.40.3 requests==2.32.5 pytest==8.3.5
       - run: pip freeze > /tmp/kw-pip-resolved.txt
       - run: python -m compileall -q server eval tests
       - run: alembic upgrade head

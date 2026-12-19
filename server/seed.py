@@ -11,6 +11,7 @@ from server.settings import settings
 def uid(value): return str(uuid.uuid5(uuid.NAMESPACE_URL,"knowledge-workspace:"+value))
 def seed():
     settings.validate()
+    if settings.profile not in {'local','test'}: raise RuntimeError('synthetic seed forbidden in production')
     if not settings.local_password or len(settings.local_password)<12:
         raise RuntimeError("set KW_LOCAL_PASSWORD (at least 12 characters)")
     data=json.loads(Path("eval/datasets/v1.json").read_text())

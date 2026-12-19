@@ -10,11 +10,15 @@ from server.jobs import current,stage,finish
 from server.retrieval import rank,bounded_context
 from server.model import validate_output
 from server.settings import settings
+from server.drive_runtime import reader_scope
 
 def active_session(c,t,u,session_id):
     return one(c,"SELECT id FROM session WHERE tenant_id=:t AND user_id=:u AND id=:s AND expires_at>now()",t=t,u=u,s=session_id)
 
 def context_current(c,t,p,context):
+    ids=[str(ch["document_id"]) for ch in context]
+    allowed=reader_scope(c,t,p,ids)
+    if allowed is not None and not set(ids).issubset(set(allowed)): return False
     eligible={str(x["document_id"]):x for x in rows(c,ELIGIBLE,t=t,p=p)}
     for ch in context:
         d=eligible.get(str(ch["document_id"]))
@@ -96,7 +100,8 @@ def answer_visible(c,t,u,a):
     try: fresh(c,t,True)
     except HTTPException: return False
     deps=rows(c,"SELECT document_id,version_id,acl_generation FROM answer_dependency WHERE tenant_id=:t AND answer_id=:id",t=t,id=a["id"])
-    return context_current(c,t,u["permission_id"],deps)
+    try: return context_current(c,t,u["permission_id"],deps)
+    except HTTPException: return False
 
 def citation_items(c,t,a):
     output=[]; n=0

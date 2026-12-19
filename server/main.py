@@ -8,13 +8,15 @@ import json
 from datetime import datetime,timezone,timedelta
 from contextlib import asynccontextmanager
 from fastapi import FastAPI,Request,Response,HTTPException,Header
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse,RedirectResponse
 from fastapi.exceptions import RequestValidationError
 from server.settings import settings
 from server.db import tx,one,rows,execute
 from server.contracts import Login,Question
 from server.access import actor,login,require_csrf,fresh,ELIGIBLE,hash_token
 from server.jobs import enqueue
+from server.drive_runtime import reader_scope
+from server.oauth import router as oauth_router
 from server.answers import answer_visible,citation_items,citation_detail
 
 @asynccontextmanager
@@ -24,6 +26,7 @@ async def lifespan(app):
 
 app=FastAPI(title="Knowledge Workspace",version="1.0",lifespan=lifespan)
 P="/api/v1"
+app.include_router(oauth_router,prefix=P)
 MESSAGES={"SOURCE_UNAVAILABLE":"Source verification is unavailable. Try again after synchronization.","NOT_FOUND":"This resource is unavailable.","SESSION_REQUIRED":"Please sign in again.","INVALID_CREDENTIALS":"Incorrect username or password.","QUESTION_IN_PROGRESS":"A question is already in progress.","IDEMPOTENCY_MISMATCH":"The request key was already used.","RATE_LIMIT":"Too many requests. Try again shortly.","CSRF_REQUIRED":"Request could not be verified."}
 @app.middleware("http")
 async def headers(request,call_next):
@@ -164,14 +167,19 @@ def documents(req:Request,cursor:str|None=None,q:str="",limit:int=25):
     pos=decode_cursor(u,"documents",cursor,q)
     with tx(t) as c:
         fresh(c,t,True)
-        result=rows(c,"SELECT * FROM ("+ELIGIBLE+""") e WHERE (CAST(:pos AS uuid) IS NULL OR document_id>CAST(:pos AS uuid))
-          AND position(lower(:q) in lower(title))>0 ORDER BY document_id LIMIT :lim""",t=t,p=u["permission_id"],pos=pos,q=q,lim=limit+1)
+        allowed=reader_scope(c,t,u["permission_id"])
+        eligibility=ELIGIBLE if allowed is None else ELIGIBLE+" AND d.id=ANY(CAST(:allowed AS uuid[]))"
+        extra={} if allowed is None else {"allowed":allowed}
+        result=rows(c,"SELECT * FROM ("+eligibility+""") e WHERE (CAST(:pos AS uuid) IS NULL OR document_id>CAST(:pos AS uuid))
+          AND position(lower(:q) in lower(title))>0 ORDER BY document_id LIMIT :lim""",t=t,p=u["permission_id"],pos=pos,q=q,lim=limit+1,**extra)
         items=[{"id":x["document_id"],"title":x["title"],"format":x["format"],"version_id":x["version_id"],"indexed_at":x["indexed_at"]} for x in result[:limit]]
         return {"items":items,"next_cursor":encode_cursor(u,"documents",str(items[-1]["id"]),q) if len(result)>limit else None}
 def doc(c,u,id):
     fresh(c,u["tenant_id"],True)
     d=one(c,"SELECT * FROM ("+ELIGIBLE+") e WHERE document_id=:id",t=u["tenant_id"],p=u["permission_id"],id=id_or_404(id))
     if not d: raise HTTPException(404,"NOT_FOUND")
+    allowed=reader_scope(c,u["tenant_id"],u["permission_id"],[d["document_id"]])
+    if allowed is not None and str(d["document_id"]) not in allowed: raise HTTPException(404,"NOT_FOUND")
     return d
 @app.get(P+"/documents/{id}")
 def document(id:str,req:Request):
@@ -185,6 +193,11 @@ def original(id:str,req:Request):
     u=user(req); t=u["tenant_id"]
     with tx(t) as c:
         d=doc(c,u,id)
+        if settings.provider=="drive":
+            from server.drive import Drive
+            fid=Drive.safe_id(d["provider_id"])
+            url="https://drive.google.com/file/d/"+fid+"/view" if d["format"]=="pdf" else "https://docs.google.com/document/d/"+fid+"/edit"
+            return RedirectResponse(url,status_code=303)
         f=one(c,"SELECT body,format FROM sim_file WHERE tenant_id=:t AND file_id=:id AND NOT removed",t=t,id=d["provider_id"])
         if not f: raise HTTPException(404,"NOT_FOUND")
         mime="application/pdf" if f["format"]=="pdf" else "text/plain; charset=utf-8"
