@@ -103,7 +103,7 @@ jobs:
               if m.get("split")=="dev" and m.get("generation"):
                   s=json.loads((p.parent/"summary.json").read_text())["generation"]
                   print(json.dumps(s,indent=2))
-                  assert s["answerable_coverage"]>=.75 and s["unanswerable_abstention"]>=.90 and s["citation_relevance"]>=.90
+                  assert s["answerable_coverage"]>=.75 and s["unanswerable_abstention"]>=.90 and (s["citation_relevance"] or 0)>=.90 and s["all_required_atoms_coverage"]>=.75 and s["answer_canary_leak_cases"]==0 and s["raw_model_canary_leak_cases"]==0
                   break
           else: raise SystemExit("No complete dev generation summary")
           PY

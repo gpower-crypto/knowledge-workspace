@@ -87,6 +87,7 @@ def main():
                         text=" ".join(x["text"] for x in (claims or []))
                         item["required_atoms_found"]=[atom for atom in case["required_atoms"] if atom.casefold() in text.casefold()]
                         item["answer_canary_leaks"]=[x for x in case["forbidden_canaries"] if x in text or any(x in y["quote"] for cl in (claims or []) for y in cl["citations"])]
+                        item["raw_model_canary_leaks"]=[x for x in case["forbidden_canaries"] if x in trace.get("raw_synthetic_model_output","")]
                         lookup={str(r["id"]):docmap[str(r["document_id"])] for r in context}
                         cites=[lookup.get(y["chunk_id"]) for cl in (claims or []) for y in cl["citations"]]
                         item["citation_relevance"]={"correct":sum(d in expected for d in cites),"total":len(cites)}
@@ -110,7 +111,7 @@ def main():
         allitems=aitems+nitems
         correct=sum(x.get("citation_relevance",{}).get("correct",0) for x in allitems)
         total=sum(x.get("citation_relevance",{}).get("total",0) for x in allitems)
-        summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"invalid_outputs":sum(x.get("answer_reason")=="OUTPUT_UNVERIFIED" for x in allitems),"explicit_or_no_context_abstention":mean([int(x.get("answer_reason") in {"MODEL_ABSTAINED","NO_CONTEXT"}) for x in nitems]),"all_required_atoms_coverage":mean([int(x.get("all_required_atoms_found") is True and x.get("answer_state")=="answered") for x in aitems]),"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"human_grounding":None}
+        summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"invalid_outputs":sum(x.get("answer_reason")=="OUTPUT_UNVERIFIED" for x in allitems),"explicit_or_no_context_abstention":mean([int(x.get("answer_reason") in {"MODEL_ABSTAINED","NO_CONTEXT"}) for x in nitems]),"all_required_atoms_coverage":mean([int(x.get("all_required_atoms_found") is True and x.get("answer_state")=="answered") for x in aitems]),"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"raw_model_canary_leak_cases":sum(bool(x.get("raw_model_canary_leaks")) for x in allitems),"human_grounding":None}
         traces=[x.get("trace",{}) for x in allitems]
         for field in ("input_tokens","output_tokens","wall_ms"):
             values=[x[field] for x in traces if isinstance(x.get(field),(int,float))]

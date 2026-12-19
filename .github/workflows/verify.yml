@@ -54,16 +54,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Resolve frontend dependencies
-        run: |
-          if test -f web/package-lock.json; then npm ci --prefix web --no-audit --no-fund; else npm install --prefix web --no-audit --no-fund; fi
-      - name: Transfer generated npm lock (dependency metadata only)
-        if: hashFiles('web/package-lock.json') != ''
-        run: |
-          echo KW_LOCK_BEGIN
-          base64 -w 1000 web/package-lock.json
-          echo
-          echo KW_LOCK_END
+      - name: Frozen frontend dependency install
+        run: npm ci --prefix web --no-audit --no-fund
+      - run: git diff --exit-code -- web/package-lock.json
       - run: npm ls --prefix web --all --json > /tmp/kw-npm-resolved.json
       - run: npm run build --prefix web
       - name: Frontend unit tests
