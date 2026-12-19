@@ -57,7 +57,10 @@ jobs:
       - run: npm install --prefix web --no-audit --no-fund
       - run: npm ls --prefix web --all --json > /tmp/kw-npm-resolved.json
       - run: npm run build --prefix web
-      - run: npm test --prefix web
+      - name: Frontend unit tests
+        id: webunit
+        continue-on-error: true
+        run: npm test --prefix web
       - run: cd web && npx playwright install --with-deps chromium
       - run: |
           uvicorn server.main:app --host 127.0.0.1 --port 8000 --no-access-log >/tmp/kw-api.log 2>&1 &
@@ -67,7 +70,7 @@ jobs:
           npm run test:browser --prefix web
       - name: Require backend tests
         if: always()
-        run: test '${{ steps.backend.outcome }}' = success
+        run: test '${{ steps.backend.outcome }}' = success && test '${{ steps.webunit.outcome }}' = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:

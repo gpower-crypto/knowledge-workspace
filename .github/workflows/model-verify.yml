@@ -53,15 +53,12 @@ jobs:
           pip install -e '.[test]'
           mkdir -p evidence/runs
           pip freeze > evidence/runs/pip-resolved.txt
-      - name: Resolve and download public model artifacts
-        run: python ops/ci_models.py
+      - name: Resolve and download actual embedding
+        run: python ops/ci_models.py embedding
       - name: Migrate and seed
         run: alembic upgrade head && python -m server.seed seed
-      - name: Run local models and build actual embeddings
+      - name: Build actual embeddings
         run: |
-          "$KW_LLAMA_SERVER" -m "$KW_GGUF_PATH" -c 4096 -t 2 --host 127.0.0.1 --port 8080 > /tmp/kw-model.log 2>&1 &
-          for n in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
-          python -m server.model_smoke | tee evidence/runs/compatibility.json
           python -m server.worker >/tmp/kw-real-worker.log 2>&1 &
           python - <<'PY'
           import time
@@ -74,10 +71,29 @@ jobs:
           else: raise SystemExit("index did not become ready")
           PY
       - name: Actual retrieval baseline and hybrid
+        id: retrieval
+        continue-on-error: true
         run: python -m eval.run --split holdout
-      - name: Actual generation dev smoke (bounded)
-        if: success() || failure()
-        run: timeout 420 python -m eval.run --split dev --generation
+      - name: Resolve and download actual generator
+        id: generator
+        continue-on-error: true
+        run: python ops/ci_models.py generation
+      - name: Model compatibility and bounded holdout generation
+        id: generation
+        if: steps.generator.outcome == 'success'
+        continue-on-error: true
+        run: |
+          "$KW_LLAMA_SERVER" -m "$KW_GGUF_PATH" -c 4096 -t 2 --host 127.0.0.1 --port 8080 --alias local > /tmp/kw-model.log 2>&1 &
+          for n in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
+          set +e
+          python -m server.model_smoke | tee evidence/runs/compatibility.json
+          smoke_status=${PIPESTATUS[0]}
+          timeout 480 python -m eval.run --split holdout --generation
+          eval_status=$?
+          test "$smoke_status" = 0 && test "$eval_status" = 0
+      - name: Require real verification steps
+        if: always()
+        run: test '${{ steps.retrieval.outcome }}' = success && test '${{ steps.generator.outcome }}' = success && test '${{ steps.generation.outcome }}' = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:
