@@ -1,5 +1,5 @@
 {
-  "status": "artifact_compatibility_verified_embedding_and_runtime; original generation contract failed; revised generation pending",
+  "status": "selected_real_cpu_model_automatic_dev_and_holdout_gates_passed_independent_human_review_pending",
   "embedding": {
     "repo": "sentence-transformers/all-MiniLM-L6-v2",
     "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
@@ -8,15 +8,30 @@
     "tokenizer_sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"
   },
   "generation": {
-    "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
-    "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
-    "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-    "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+    "revision": "a06e946bb6b655725eafa393f4a9745d460374c9",
+    "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+    "prompt_revision": "extractive-v4"
   },
   "runtime": {
     "tag": "b13516",
     "asset": "llama-b13516-bin-ubuntu-x64.tar.gz",
-    "sha256": "134b9f01012e0fc317a8cea0bf80dc5702a6a1869253f76d30568a967a64e645"
+    "sha256": "134b9f01012e0fc317a8cea0bf80dc5702a6a1869253f76d30568a967a64e645",
+    "context": 4096,
+    "cpu_threads": 2
   },
-  "evidence": "Actions run 50501648413; artifact 17315197830. 28/28 actual retrieval cases; 18/28 generation cases recorded before timeout."
+  "previous_candidate": {
+    "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+    "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+    "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "disposition": "failed development abstention and citation relevance; retained for comparison"
+  },
+  "evidence": {
+    "commit": "92e64e437ccbb85fcb690476715eeebf276f22a0",
+    "actions_run": 50506661142,
+    "artifact": 17318070755,
+    "holdout_dataset_sha256": "a5ac13aa2012148d8e85b45b4d62d0bd5b4cd232a1a3032179e662303a90c715"
+  }
 }

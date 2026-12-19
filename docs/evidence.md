@@ -1,42 +1,48 @@
-# Source recovery & evidence targets — 2026-12-19
+# Verification evidence and accurate engineering claims
 
-Status: proposed. Exact repository baseline main 76dbf0accd4c16672ec17b6659ba5a8af25b453e; root listing and README read (only "# knowledge-workspace"), no other branches/files at inspection. Private repository with push permission. No previous project spec found. Other projects not inspected or changed.
+## Verified checkpoint
 
-## Governing sources actually inspected
+Runtime/model code checkpoint: **92e64e437ccbb85fcb690476715eeebf276f22a0**, December 19, 2026. Later handoff changes are documentation, dependency snapshots, selected artifact manifest and evidence assets; the tested runtime logic is unchanged.
 
-- Owner-supplied knowledge-workspace-startup(1).md, entire 87-line instruction: first workflow, local-first, zero cost, single design approval, concurrent independent projects, permission-aware context, real local model where practical, actual evidence, no implementation until approval.
-- [Portfolio development plan](https://chatgpt.com/library?file_id=libfile_dbcb6dae682c8191b6c8aaeaedc7cd64&account_id=personal), all 64 lines: source map, Knowledge Workspace row, repository roles, work order/completion. Establishes one-source workflow, freshness/deletion, baseline/eval, GitHub shared authority.
-- [Engineering Patterns, Technical Projects and Portfolio Strategy](https://chatgpt.com/library?file_id=libfile_c0bf73a02760819192c6316139056a60&account_id=personal): retrieved lines 1–259; reviewed enterprise knowledge/retrieval row, Applied AI engineering, professional engineering quality, project opportunity landscape/coverage and professional presentation. RAG must solve actual knowledge problem; deterministic structure around model, scoped retrieval and labeled regression; 20–50 cases valuable; avoid generic agents.
-- [Target Resume and Engineering Portfolio Validation](https://chatgpt.com/library?file_id=libfile_2b7e0f57ae10819182eda67a266a81ad&account_id=personal): retrieved lines 1–127; reviewed coverage matrix, project validation, resume substance, implementation gates (lines 75–127 read again). Specific gates: actual lexical+semantic, fixed labeled corpus, canaries across identities, deletion/revoke after documented sync, citations/abstention, model/prompt/retrieval versions, latency/tokens/cost and raw runs. No universal zero-leak claim.
-- [Independent vacancy audit (market_portfolio_audit.md)](https://chatgpt.com/library?file_id=libfile_080b042aa4e881919ece10c53039d69b&account_id=personal): retrieved lines 1–147; reviewed Decision, practical AI cohort, coverage, Technology decisions, Investment sequence and acceptance gates. 10/11 Python, 8/11 eval, 6/11 RAG, 5/11 ingestion; practical sample not entire market. FastAPI when typed service useful, Django only if justified. One compact source, explicit ACL and fixed dataset.
-- [V9 resume comparison](https://chatgpt.com/library?file_id=libfile_99e0f4b7fff88191957fdd8717775926&account_id=personal), Applied AI page 3 (parsed lines 110–174, particularly Knowledge Workspace section); prospective, not for submission. Exact intended claims:
-  1. Built Python ingestion pipelines for parsing, chunking, embeddings and hybrid semantic/keyword search in PostgreSQL/pgvector.
-  2. Synchronized source permissions and deletions; enforced permission-scoped retrieval before LLM context, returning cited answers or abstaining on insufficient evidence.
-  3. Created versioned regression datasets for retrieval recall, answer grounding and access leakage; recorded model traces, latency and token cost.
-  Heading also says Cloud-deployed, which is currently untrue and explicitly deferred. Do not edit V9 or present these as achievements.
+| Evidence | Result | Source |
+| --- | --- | --- |
+| Integrated application | 20 Python tests (25.81 s), 2 Vitest tests, 2 Playwright journeys (26.8 s), migrations, frozen npm install and TypeScript/Vite build (4.28 s) | [50506661135](https://github.com/gpower-crypto/knowledge-workspace/actions/runs/50506661135) |
+| Actual local model | CPU model comparison, development gate, 20-case previously untouched holdout gate and real API smoke passed | [50506661142](https://github.com/gpower-crypto/knowledge-workspace/actions/runs/50506661142) |
+| Durable raw evaluation evidence | Exact selected run files, including per-case JSONL, manifests, summaries, gates, both models' dev results and real API result (service logs excluded) | [50506661142-results.zip](../evidence/verified/50506661142-results.zip) |
+| Browser captures | Exact PNGs copied from passing Playwright artifact 17317406326; deterministic worker, real API | [desktop](assets/answer-desktop.png), [mobile](assets/evidence-mobile.png) |
+| Retained initial failures | Original model failure and completed v1 retrieval; earlier v3 failure record | [first result archive](../evidence/verified/50501648413-results.zip), [v3 dev record](evidence/50503908388-dev-negative.json) |
 
-Owner instructions supersede earlier sequential priority and external deployment/sandbox requirements. No source demands a specific document provider, model, design aesthetic, exact threshold or Python framework. These are proposed here; no prior private-session decisions assumed.
+Archive SHA256: `23f67eb2f14d4b4b4ce389be3b767f3a34e29e28225658700ae1b706ce4e255f`. The final archive is a filtered ZIP of actual synthetic evaluation files; the original run artifact 17318070755 also included runner service logs and dependency metadata. Screenshot SHA256: desktop `2ee1b9194fbdb39d03ebe5dcf9315c6b7f5373ea47ebe0a685f88fafc2c1dbcd`; mobile `0301fbbc02e4d2eaf296ae9d1d3348c7e64f332d2144753660fcc7fbb4b81835`.
 
-## Product/technical references consulted
+## Retrieval and generation
 
-- [Glean AI Answers](https://docs.glean.com/user-guide/assistant/ai-answers) and [citations](https://docs.glean.com/user-guide/assistant/glean-chat/glean-chat-citations/glean-citations): permission-filtered answers and passage-level inspection. Our history is more conservative: hide whole answer if any context dependency is no longer permitted/current.
-- [NotebookLM product announcement](https://blog.google/innovation-and-ai/products/notebooklm-new-features-availability/): jumping from answer citation to original quote/context; adopt the interaction, not branding or notebook/Studio breadth.
-- Drive [sharing](https://developers.google.com/workspace/drive/api/guides/manage-sharing), [changes](https://developers.google.com/workspace/drive/api/guides/manage-changes), [change removal](https://developers.google.com/workspace/drive/api/reference/rest/v3/changes), [API](https://developers.google.com/workspace/drive/api/reference/rest/v3): scope folder, opaque cursor, loss of access vs deletion, export Docs, list/read permissions; never equate indexer permission with requester permission.
-- [pgvector](https://github.com/pgvector/pgvector): exact nearest neighbor supported; no ANN needed at v1 corpus size.
-- [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) and [Qwen2.5-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF): local artifact candidates, not downloaded or benchmarked. Verify immutable revisions, file hashes, licensing and hardware smoke before implementation claims.
+The final runner executed a real all-MiniLM-L6-v2 embedding pipeline and pgvector index on the 24-document synthetic corpus. Original 28-case v1 holdout retrieval (now regression-only): lexical Recall@5 .90476/MRR .81349, hybrid 1.0/.95238. Final v2 holdout (20 cases, 14 answerable): lexical .92857/.92857, hybrid 1.0/.96429. Retrieval p95 5.17ms lexical, 24.24ms hybrid, including query embedding for hybrid. No observed retrieval errors or forbidden canary matches on either branch.
 
-## Evidence matrix (all pending)
+| Same 12 dev questions and extractive-v4 contract | Qwen2.5 1.5B | Qwen3 4B Instruct 2507 |
+| --- | ---: | ---: |
+| Answerable coverage and required atom coverage | 8/8 | 8/8 |
+| Abstention | 1/4 | 4/4 |
+| Relevant citations | 8/12 | 8/8 |
+| Exact support and validity (released answers) | 100% | 100% |
+| Generation median / p95 (11 measured calls) | 4.754 / 14.329 s | 11.699 / 40.085 s |
+| Automatic development gate | Fail | Pass |
 
-| Target | Priority | Behavior & mechanism | Required artifact | Work |
-|---|---|---|---|---|
-| V9.1 Python pipelines | Essential | PDF/Docs extraction, immutable versions and page/section chunks, real embedding + pgvector storage | parser golden tests, PG integration, ingestion run, corpus/model manifests | W2/W3 |
-| V9.1 hybrid search | Differentiating | scoped FTS + exact cosine, RRF; identical keyword baseline | frozen dataset, SQL EXPLAIN, raw comparison and summary | W3/W5 |
-| V9.2 permission synchronization | Essential | authoritative Drive identity/read checks plus conservative mirrored ACL; tombstones, versions and epoch invalidation | two-tenant concurrent sync/revocation/deletion and stale-provider tests | W1/W2/W4 |
-| V9.2 grounded answer/abstention | Differentiating | constrained output, cited chunk IDs + spans, evidence UI, abstain when invalid/weak | actual model run and human grounding review; Playwright citation and abstention | W4/W5/W6 |
-| V9.3 evaluation | Differentiating | immutable labeled dev/holdout datasets, expected source spans, canaries, regression | dataset hash, per-case records, metrics and failure analysis | W5 |
-| V9.3 traces | Essential | trace ID, model/tokenizer/prompt/retriever versions, durations, token counts, local API spend zero | structured redacted traces and run manifest; actual usage vs null | W4/W5 |
-| Product delivery | Essential | local Compose, secure config, CI, backup/restore, accessible UI | candidate commit/checks, screen captures, walkthrough, runbook | W6/W7/W8 |
-| Cloud-deployed | Deferred | intended container host only | actual deploy smoke if later authorized; not currently claimable | external |
-| ANN, reranker, multi-provider, agents | Optional/out of scope | no distinct required evidence | only revisit on measured failure/owner scope decision | none |
+The larger model was selected on dev before the v2 holdout opened; no holdout-driven tuning or relaxed thresholds. See the [artifact manifest](../models-manifest.json). The 4B model completed all 20 holdout cases: 14/14 answerable, 14/14 required factual atoms coverage (case-level), 6/6 abstention, 14/14 relevant citations, exact support and validity 100%, zero invalid outputs and zero observed raw/released/retrieval canary cases. Actual input tokens total 8,714; output tokens total 332; 20 measured model calls, median 18.3555 s, p95 20.952 s. Real API smoke returned “within 10 calendar days of purchase,” with the reimbursement PDF citation, in 22.566 s. No paid inference; billed model API cost recorded as $0, not a measure of hardware/electricity cost.
 
-Unverified: provider integration with real accounts, model answer quality, actual token counts, performance, WCAG compliance, deployment; no implementation has begun. Token cost locally is zero billed API expenditure, not a measured energy cost or proof of hosted token pricing; V9 wording must be qualified if no hosted cost evidence.
+The corpus/labels are synthetic and author-defined. Relevant document-level labels are not independent semantic entailment annotations. The holdout shares the corpus and some policy families with development. The automated exact-support metric establishes that selected extracts are literally in the cited evidence, not that arbitrary questions are semantically answered correctly. Independent human grounding review (target >=85%) has not been completed. No load/scale/SLA or general security certification is inferred.
+
+## Why the negative results matter
+
+Initial 1.5B full-schema generation failed and timed out after 18 of 28 cases; the earlier 28-case retrieval still completed. Compact identifiers reduced invalid formatting, but v3 yielded only 25% abstention and 42.1% citation relevance. The extractive-v4 protocol removed unrelated free-form citation generation, but the small model still failed relevance and abstention. The stronger model passed the same fixed criteria. The earlier negative raw archive and development record are preserved, not replaced by the successful run.
+
+## Evidence-backed résumé bullets
+
+- Built a Python document ingestion pipeline for PDF/Docs parsing, token-aware chunking, local embeddings and permission-scoped hybrid full-text/vector retrieval in PostgreSQL/pgvector; measured document Recall@5 of 100% versus 92.9% lexical on a 20-question synthetic holdout (14 answerable).
+- Implemented source permission and deletion synchronization with a stateful simulator and bounded Google Drive adapter, rechecking access before model context and answer disclosure; returned exact cited extracts or abstained, with revocation/deletion tests on real PostgreSQL.
+- Built versioned retrieval/answer regression datasets and local-model evaluation with per-case traces, latency and token counts; Qwen3 4B passed 14/14 answerable cases and 6/6 abstentions, with zero observed forbidden canary exposures on the final synthetic set.
+
+Do not claim real external account integration was verified, the product was deployed, human grounding was independently certified, a production-scale benchmark was executed or that leakage is impossible.
+
+## Review and publication
+
+Read [acceptance and review status](acceptance.md) and [public visibility audit](publication-review.md). The repository remains private and unmerged pending explicit authorization and independent review.

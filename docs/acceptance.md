@@ -1,35 +1,24 @@
-# Work orders and acceptance matrix v1 — proposed
+# Portfolio acceptance and independent review
 
-All status NOT STARTED, no implementation before owner approval of design PR. Work order base SHA = approved integration commit recorded on issue before dispatch; no fake future SHA. W0 baseline must land before independent work. Integration owner alone edits migrations, shared contract/schema and lockfiles. Module owners propose patches; integration owner applies canonical migration and regenerates client. Draft PRs include scope, base SHA, commands/results, evidence, limitations, review status. No self-merge.
+Portfolio handoff is prepared for inspection and review, not a production release. The exact runtime code checkpoint and CI links are recorded in [evidence.md](evidence.md). Acceptance thresholds have not been waived; external configuration and deployment remain outside portfolio completion.
 
-| WO | Dependency and owner / files | Deliverable and evidence |
-|---|---|---|
-| W0 baseline | approved design; architect/integration, root lockfiles, compose, server/migrations, contracts/openapi, generated types, fixtures | pinned runtime/DB/model manifest, real PG extension/migration, validated OpenAPI/fixtures, local profiles, lint/type/build smoke, CI config quota-aware. Record exact base SHA for all branches. |
-| W1 identity/access | W0; auth owner server/auth, server/access, tests/auth | sessions/OAuth seam, immutable identity, CSRF, tenant RLS/constraints, shared eligible relation, resource gates. PG real two-tenant direct ID tests, indexer vs reader separation, pool reset and rate limit tests. |
-| W2 connector/ingestion | W0, interface with W1; server/source, server/ingest, server/jobs, tests/sync | local stateful Drive simulator + real API adapter without actual account calls, full/incremental sync, ACL/tombstone, PDF/Docs parse, chunk + real embeddings, fenced durable worker. Retry/page/crash/race/version tests + actual PG corpus rows; embedding real smoke. |
-| W3 retrieval | W0+W1 scoped SQL contract + W2 fixture schema; server/retrieval, tests/retrieval | lexical baseline, actual semantic exact cosine/RRF, bounded context and eligibility tests, EXPLAIN and rank artifact; no unauthorized rows in app. Can build against approved seeded fixture before W2 integration. |
-| W4 answer service | W1/W3 interfaces, integrate W2; server/answers, server/model, server/trace, tests/answers | queued question, pre/post gates, structured local model adapter, strict output validation, historical invalidation, cancel, trace redaction; deterministic tests with barriers and actual model smoke separate. |
-| W5 evaluation | W0 fixture; eval/ and tests/security/perf, independent of UI | freeze labeled dataset before W3 tuning; compare lexical/hybrid and actual generation on integrated candidate, dev/holdout protocol, raw traces, human label/independent review. |
-| W6 frontend | W0 OpenAPI fixtures; web/src (generated types read-only), tests/browser | responsive Ask/library/history/source/evidence UX, polling, no-store, errors/offline/stale, keyboard and axe; development mocks isolated, normal run real API. Capture all screens/journey after integration. |
-| W7 delivery | W0; ops/, CI workflow (coordinate root with W0), runbook, deployment config | local Compose, migration/smoke, backup/restore rehearsal, security config, quotas, health/readiness, run commands. External setup doc only. |
-| W8 integration/release | W1–W7; integration owner, review owner | reviewed candidate SHA, integrated real PG/browser/actual-model evidence, all gate dispositions, failure analysis, reproducible walkthrough and V9 mapping. No merge of consequential behavior absent independent approval. |
+| Area | Evidence / disposition |
+| --- | --- |
+| A1 setup/build | Real PG migrations, dependency resolution, frozen npm lock, Python compile, tests and React build passed. CPU model/runtime hashes pinned. Fresh local Compose walkthrough, full immutable dependency/image lock and migration upgrade rehearsal not independently verified. |
+| A2 authorization | Real PG two-tenant/direct-ID and session/CSRF boundaries, explicit non-superuser tenant RLS probe passed. Complete restricted-role application journey, rate-limit and all expiry cases not certified. |
+| A3 source sync | Simulator, injected Drive reader denial/failure, paging, snapshot deletion/cursor and selected fault/recovery tests passed. Not exhaustive lease/crash/out-of-order tests or actual Google account verification. |
+| A4 ingestion | Real PDF/Docs synthetic fixtures indexed with actual embeddings and pgvector; parser unit tests. Full malformed/oversize stress and repeatability checks incomplete. |
+| A5 retrieval | Actual FTS/cosine/RRF comparison on frozen synthetic corpora, final automatic metrics passed. Document-level relevance only; scale/EXPLAIN artifact remains incomplete. |
+| A6 access/canaries | Real PG deterministic tenant isolation, revoke before context/release, deletion, fault recovery and invalid citation tests passed; no observed canaries in final model cases. Not an exhaustive security guarantee. |
+| A7 answer quality | Real local CPU model and final 20-case automatic quality gate passed; human semantic grounding and independent label review pending. |
+| A8 browser | 2 API-connected deterministic Playwright journeys passed; screenshots, targeted axe and keyboard/mobile evidence. Not full WCAG audit or complete browser matrix. |
+| A9 performance | Actual small-corpus retrieval/model latency and tokens recorded. Planned 100-doc/2k-chunk workload and parallel load not executed. |
+| A10 operations | Health, fenced jobs, source failure/retention and role schema implemented; backup/restore and full deployment rehearsal pending. External account/infrastructure not provisioned. |
+| A11 independent review | Pending; no independent reviewer approval recorded. No self-approval, merge or visibility change. |
+| A12 handoff | README, screenshots, walkthrough, local setup, architecture, interview and retained verification evidence completed. |
 
-W1/W2/W5/W6/W7 parallel after W0, with interface dependencies; W3/W4 against contracts then real integration, no overlapping migration writes. W5 dataset freeze precedes retrieval tuning. Independent reviewer checks contracts, security/races, integrated behavior and evidence, records exact diff/SHA/checks; unavailable = pending, no self-certified approval. No separate agents launched in design stage.
+## Independent reviewer checklist
 
-## Release gates (all pending)
-| Gate | Pass criteria / evidence |
-|---|---|
-| A1 setup/build | fresh checkout documented commands, pinned deps/container/model hashes, real PG extension, migration from empty + upgrade rehearsal, seed twice idempotent, lint/type/pytest/build pass, actual CI run or local logs if quota unavailable |
-| A2 auth | two tenants + two readers in tenant; other tenant/user direct IDs 404; forged tenant/client role denied; admin not bypassing ACL; expired/revoked session/CSRF/rate limit tests; RLS/pool reset |
-| A3 source sync | fixture full snapshot + paginated incremental updates; duplicate/out-of-order canonical refetch; incomplete listing no destructive purge; cursor invalidation -> stale/full scan; worker crash/lease fencing; old job cannot resurrect deleted doc; ACL change committed even embedding fails |
-| A4 ingestion | real PDF with page offsets, Docs text with section offsets; deterministic hashes/chunks within limits; reject oversized/encrypted/scanned/malformed; real embedding dimensions and repeatability; atomic active version flip; no stale vectors returned |
-| A5 retrieval | actual FTS and pgvector exact search, RRF documented; same eligible relation; baseline/hybrid per-case rankings, frozen dataset, eval targets docs/evaluation.md; raw reports incl negative results |
-| A6 access/canaries | all listed security scenarios, real PG+simulator, zero unauthorized candidate/context/output/history/citation exposure on tested set; adversarial text/model tests; local revoke races barriers pre-prompt/pre-release, no external atomic guarantee; no source text in logs |
-| A7 answer quality | real local model pinned, schema/citation validators and abstention; holdout thresholds in evaluation.md; human grounding review; no stub quality claim; token usage actual or explicit null/estimate; per-run artifacts |
-| A8 browser | real API: login, ask, answer, citation jump, keyboard return, abstain, unauthorized doc direct link, admin sync/failure/retry, version/revoke while open, offline/resume, history deletion/sign-out; screenshots at desktop/mobile; 360px/200% zoom; targeted axe no serious/critical violations + manual keyboard/focus, contrast; not blanket WCAG compliance |
-| A9 performance | fixed 100 docs/~2k chunks per tenant (actual recorded), methods/targets in evaluation.md, profile and raw timings; no invented scale or SLA; bounded timeouts/recovery |
-| A10 operations | redacted traces, backup/restore test + full sync before serve, safe migration/recovery, readiness/smoke, model unavailable returns explicit state, worker restart, no secrets in repo/logs; actual external integration/deploy marked deferred |
-| A11 review | exact integrated candidate SHA, independent review with scope and checks, all internally executable gates disposed, unresolved failures explicitly block affected release claims; no self-merge |
-| A12 handoff | normal app local walkthrough, seeded scenarios, reproducible evidence and exact code/test paths linked to V9, status implemented/local verified/external unverified/not deployed; no résumé editing |
+Review the full candidate diff against main and identify the exact reviewed SHA. Reproduce local demo and isolated test commands; inspect the real model manifests, dataset freeze, raw per-case results and both failed/successful model comparisons. Assess question-to-evidence semantic grounding on the final holdout independently of automatic atom/citation metrics. Specifically inspect q12's purchase threshold context as well as abstentions, prompt injection, source revalidation, ACL/epoch race boundaries, OAuth separation and retention. Record findings, checks and any material blockers on the pull request. The implementation author must not self-certify that review.
 
-Essential W0–W8 bounded; optional ANN, rerank, more sources, OCR, agent tools, SSO group support, analytics dashboards, multi-turn memory excluded. If actual model too weak or hardware unavailable, preserve result and report blocking quality gap; no paid fallback without owner authorization. Completion stops at approved product; external account/deploy can remain deferred.
+Merge and repository publication require explicit authorization. Remaining production-specific checks must not be represented as complete.
