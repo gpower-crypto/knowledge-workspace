@@ -1,0 +1,42 @@
+"""Separate local worker. Model setup must succeed; no silent fallback."""
+import logging
+import time
+from server.settings import settings
+from server.db import tx,execute
+from server.jobs import claim,schedule,finish,current
+from server.model import Embedding,Generator
+from server.sync import sync
+from server.answers import run_question
+
+log=logging.getLogger("kw.worker")
+def main():
+    settings.validate()
+    embedding=Embedding()
+    # Indexing remains available if the generation runtime is unreachable.
+    generator=Generator()
+    while True:
+        try:
+            schedule()
+            j=claim()
+            if not j:
+                time.sleep(.75); continue
+            try:
+                if j["kind"]=="sync": sync(j,embedding)
+                else: run_question(j,embedding,generator)
+            except Exception:
+                # No exception string: may contain model output/provider data.
+                log.error("job_failed kind=%s id=%s",j["kind"],j["id"])
+                with tx(j["tenant_id"]) as c:
+                    execute(c,"SELECT tenant_id FROM source WHERE tenant_id=:t FOR UPDATE",t=j["tenant_id"])
+                    if current(c,j,True):
+                        if j["kind"]=="sync":
+                            execute(c,"UPDATE source SET state='degraded',verified_at=NULL,error_code='SYNC_FAILED',epoch=epoch+1 WHERE tenant_id=:t",t=j["tenant_id"])
+                        execute(c,"UPDATE job SET payload='{}' WHERE tenant_id=:t AND id=:id AND kind='ask'",t=j["tenant_id"],id=j["id"])
+                        finish(c,j,"failed","MODEL_OR_SYNC_UNAVAILABLE")
+        except Exception:
+            log.error("worker_iteration_failed")
+            time.sleep(3)
+
+if __name__=="__main__":
+    logging.basicConfig(level=logging.INFO)
+    main()
