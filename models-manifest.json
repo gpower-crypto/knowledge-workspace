@@ -1,0 +1,16 @@
+{
+  "status": "candidate_unverified",
+  "embedding": {
+    "repo": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": null,
+    "dimension": 384
+  },
+  "generation": {
+    "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+    "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "revision": null,
+    "sha256": null
+  },
+  "runtime": "llama.cpp; exact build not verified",
+  "notes": "Do not claim model compatibility or quality until actual artifact revisions, hashes and runtime smoke are recorded. Download locally only after checking license and hardware; no hosted inference."
+}
