@@ -1,16 +1,22 @@
 {
-  "status": "candidate_unverified",
+  "status": "artifact_compatibility_verified_embedding_and_runtime; original generation contract failed; revised generation pending",
   "embedding": {
     "repo": "sentence-transformers/all-MiniLM-L6-v2",
-    "revision": null,
-    "dimension": 384
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "dimension": 384,
+    "weights_sha256": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+    "tokenizer_sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"
   },
   "generation": {
     "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+    "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
     "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-    "revision": null,
-    "sha256": null
+    "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
   },
-  "runtime": "llama.cpp; exact build not verified",
-  "notes": "Do not claim model compatibility or quality until actual artifact revisions, hashes and runtime smoke are recorded. Download locally only after checking license and hardware; no hosted inference."
+  "runtime": {
+    "tag": "b13516",
+    "asset": "llama-b13516-bin-ubuntu-x64.tar.gz",
+    "sha256": "134b9f01012e0fc317a8cea0bf80dc5702a6a1869253f76d30568a967a64e645"
+  },
+  "evidence": "Actions run 50501648413; artifact 17315197830. 28/28 actual retrieval cases; 18/28 generation cases recorded before timeout."
 }

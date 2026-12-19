@@ -21,19 +21,20 @@ from server.settings import settings
 def mean(values): return statistics.mean(values) if values else None
 def main():
     p=argparse.ArgumentParser()
+    p.add_argument("--dataset",default="eval/datasets/v1.json")
     p.add_argument("--split",choices=["dev","holdout","all"],default="holdout")
     p.add_argument("--generation",action="store_true")
     a=p.parse_args()
     settings.validate()
     if settings.profile!="local" or os.getenv("KW_SYNTHETIC_EVAL")!="1":
         raise SystemExit("Explicit KW_SYNTHETIC_EVAL=1 and local synthetic database required")
-    raw=Path("eval/datasets/v1.json").read_bytes(); data=json.loads(raw)
-    emb=Embedding(); gen=Generator() if a.generation else None
+    raw=Path(a.dataset).read_bytes(); data=json.loads(raw)
+    emb=Embedding(); gen=Generator(record_raw=True) if a.generation else None
     users={x["id"]:x for x in data["identities"]}
     cases=[x for x in data["cases"] if a.split=="all" or x["split"]==a.split]
     run_id=str(uuid.uuid4())
     out=Path("evidence/runs")/run_id; out.mkdir(parents=True)
-    manifest={"run_id":run_id,"commit":os.getenv("KW_COMMIT","UNRECORDED"),"dataset_sha256":hashlib.sha256(raw).hexdigest(),"split":a.split,"generation":a.generation,"embedding_revision":settings.embed_revision,"generator_sha256":settings.generator_sha if gen else None,"retriever":"fts-cosine-rrf-v1","k":5,"hardware":platform.platform(),"processor":platform.processor(),"python":platform.python_version(),"cpu_count":os.cpu_count(),"grounding":"human review required","model_kind":"actual_local","cost_basis":"local_no_paid_api","case_count":len(cases)}
+    manifest={"run_id":run_id,"commit":os.getenv("KW_COMMIT","UNRECORDED"),"dataset_sha256":hashlib.sha256(raw).hexdigest(),"dataset_version":data["version"],"split":a.split,"generation":a.generation,"embedding_revision":settings.embed_revision,"generator_sha256":settings.generator_sha if gen else None,"retriever":"fts-cosine-rrf-v1","k":5,"hardware":platform.platform(),"processor":platform.processor(),"python":platform.python_version(),"cpu_count":os.cpu_count(),"grounding":"human review required","model_kind":"actual_local","cost_basis":"local_no_paid_api","case_count":len(cases)}
     (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
     records=[]
     # Ensure complete synthetic corpus, not partial/stale indices or unauthorized data.
@@ -47,7 +48,7 @@ def main():
     with (out/"cases.jsonl").open("w") as log:
         for case in cases:
             u=users[case["user"]]; t=uid(u["tenant"]); q=case["question"]; expected=set(case["relevant_docs"])
-            record={"id":case["id"],"user":case["user"],"expected":case["expected"],"relevant_docs":case["relevant_docs"],"results":{}}
+            record={"id":case["id"],"user":case["user"],"question":case["question"],"expected":case["expected"],"relevant_docs":case["relevant_docs"],"results":{}}
             for method in ("lexical","hybrid"):
                 item={"method":method}
                 try:
@@ -79,6 +80,7 @@ def main():
                             s=fresh(c,t,True)
                             if s["epoch"]!=epoch or not context_current(c,t,u["id"],context): raise RuntimeError("ACCESS_CHANGED")
                         item["answer_state"]="answered" if claims else "abstained"
+                        item["answer_reason"]="OUTPUT_UNVERIFIED" if claims is None else ("MODEL_ABSTAINED" if context and not claims else ("NO_CONTEXT" if not context else None))
                         item["claims"]=claims or []
                         item["citation_valid"]=claims is not None
                         item["trace"]=trace
@@ -89,11 +91,13 @@ def main():
                         cites=[lookup.get(y["chunk_id"]) for cl in (claims or []) for y in cl["citations"]]
                         item["citation_relevance"]={"correct":sum(d in expected for d in cites),"total":len(cites)}
                         item["human_grounding"]=None
+                        item["all_required_atoms_found"]=len(item["required_atoms_found"])==len(case["required_atoms"]) if case["required_atoms"] else None
                 except Exception as exc:
                     # Preserve failures, but not raw sensitive exception payloads.
                     item["error"]=type(exc).__name__
                 record["results"][method]=item
             records.append(record);log.write(json.dumps(record,ensure_ascii=False)+"\n");log.flush()
+            (out/"progress.json").write_text(json.dumps({"completed":len(records),"planned":len(cases),"last_case":case["id"]}))
     summary={"run_id":run_id,"case_count":len(records),"human_grounding":None,"notes":"Errors counted as failures in recall/answerability; no human grounding result. Dataset has short document-level labels, not span-level grading."}
     for method in ("lexical","hybrid"):
         items=[r["results"][method] for r in records]
@@ -106,7 +110,7 @@ def main():
         allitems=aitems+nitems
         correct=sum(x.get("citation_relevance",{}).get("correct",0) for x in allitems)
         total=sum(x.get("citation_relevance",{}).get("total",0) for x in allitems)
-        summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"human_grounding":None}
+        summary["generation"]={"answerable_coverage":mean([int(x.get("answer_state")=="answered") for x in aitems]),"unanswerable_abstention":mean([int(x.get("answer_state")=="abstained") for x in nitems]),"citation_relevance":correct/total if total else None,"citation_count":total,"invalid_outputs":sum(x.get("answer_reason")=="OUTPUT_UNVERIFIED" for x in allitems),"explicit_or_no_context_abstention":mean([int(x.get("answer_reason") in {"MODEL_ABSTAINED","NO_CONTEXT"}) for x in nitems]),"all_required_atoms_coverage":mean([int(x.get("all_required_atoms_found") is True and x.get("answer_state")=="answered") for x in aitems]),"answer_canary_leak_cases":sum(bool(x.get("answer_canary_leaks")) for x in allitems),"human_grounding":None}
         traces=[x.get("trace",{}) for x in allitems]
         for field in ("input_tokens","output_tokens","wall_ms"):
             values=[x[field] for x in traces if isinstance(x.get(field),(int,float))]

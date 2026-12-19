@@ -26,17 +26,17 @@ def enqueue(c,t,kind,user,key,payload):
         VALUES(:t,:id,:u,:kind,'queued','queued',CAST(:payload AS jsonb),:key,:digest) RETURNING *""",
         t=t,id=str(uuid.uuid4()),u=user,kind=kind,payload=json.dumps(payload),key=key,digest=digest)
 
-def claim():
+def claim(kind=None):
     with tx() as c:
         # A stale worker cannot publish after another worker reclaims its lease.
         return one(c,"""WITH candidate AS (
            SELECT tenant_id,id FROM job WHERE ((state='queued' AND available_at<=now()) OR
-            (state='running' AND lease_until<now())) AND attempt<5
+            (state='running' AND lease_until<now())) AND attempt<5 AND (CAST(:kind AS text) IS NULL OR kind=CAST(:kind AS text))
            ORDER BY CASE WHEN kind='sync' THEN 0 ELSE 1 END,created_at
            FOR UPDATE SKIP LOCKED LIMIT 1)
            UPDATE job j SET state='running',stage='starting',attempt=attempt+1,fence=fence+1,
            lease_until=now()+interval '180 seconds',updated_at=now()
-           FROM candidate x WHERE (j.tenant_id,j.id)=(x.tenant_id,x.id) RETURNING j.*""")
+           FROM candidate x WHERE (j.tenant_id,j.id)=(x.tenant_id,x.id) RETURNING j.*""",kind=kind)
 
 def current(c,j,lock=False):
     return one(c,"""SELECT * FROM job WHERE tenant_id=:t AND id=:id AND fence=:f AND state='running'

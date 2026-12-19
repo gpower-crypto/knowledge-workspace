@@ -17,7 +17,7 @@ concurrency:
 jobs:
   actual-model:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 19
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -59,7 +59,7 @@ jobs:
         run: alembic upgrade head && python -m server.seed seed
       - name: Build actual embeddings
         run: |
-          python -m server.worker >/tmp/kw-real-worker.log 2>&1 &
+          python -m server.worker --kind sync >/tmp/kw-real-worker.log 2>&1 &
           python - <<'PY'
           import time
           from server.db import tx,one
@@ -78,7 +78,7 @@ jobs:
         id: generator
         continue-on-error: true
         run: python ops/ci_models.py generation
-      - name: Model compatibility and bounded holdout generation
+      - name: Model compatibility and development quality
         id: generation
         if: steps.generator.outcome == 'success'
         continue-on-error: true
@@ -88,12 +88,42 @@ jobs:
           set +e
           python -m server.model_smoke | tee evidence/runs/compatibility.json
           smoke_status=${PIPESTATUS[0]}
-          timeout 480 python -m eval.run --split holdout --generation
+          timeout 300 python -m eval.run --split dev --generation
           eval_status=$?
           test "$smoke_status" = 0 && test "$eval_status" = 0
+      - name: Development quality gate
+        id: devquality
+        if: steps.generation.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import json,pathlib
+          for p in pathlib.Path("evidence/runs").glob("*/manifest.json"):
+              m=json.loads(p.read_text())
+              if m.get("split")=="dev" and m.get("generation"):
+                  s=json.loads((p.parent/"summary.json").read_text())["generation"]
+                  print(json.dumps(s,indent=2))
+                  assert s["answerable_coverage"]>=.75 and s["unanswerable_abstention"]>=.90 and s["citation_relevance"]>=.90
+                  break
+          else: raise SystemExit("No complete dev generation summary")
+          PY
+      - name: Frozen v2 holdout (only after dev gate)
+        id: holdout
+        if: steps.devquality.outcome == 'success'
+        continue-on-error: true
+        run: timeout 360 python -m eval.run --dataset eval/datasets/v2.json --split holdout --generation
+      - name: Real-model API smoke
+        id: realapi
+        if: steps.generator.outcome == 'success'
+        continue-on-error: true
+        run: |
+          uvicorn server.main:app --host 127.0.0.1 --port 8000 --no-access-log >/tmp/kw-real-api.log 2>&1 &
+          python -m server.worker --kind ask >/tmp/kw-real-ask.log 2>&1 &
+          for n in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health/ready && break; sleep 1; done
+          python -m eval.api_smoke
       - name: Require real verification steps
         if: always()
-        run: test '${{ steps.retrieval.outcome }}' = success && test '${{ steps.generator.outcome }}' = success && test '${{ steps.generation.outcome }}' = success
+        run: test '${{ steps.retrieval.outcome }}' = success && test '${{ steps.generator.outcome }}' = success && test '${{ steps.generation.outcome }}' = success && test '${{ steps.devquality.outcome }}' = success && test '${{ steps.holdout.outcome }}' = success && test '${{ steps.realapi.outcome }}' = success
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -102,5 +132,7 @@ jobs:
             evidence/runs/
             /tmp/kw-model.log
             /tmp/kw-real-worker.log
+            /tmp/kw-real-api.log
+            /tmp/kw-real-ask.log
           retention-days: 5
           if-no-files-found: warn

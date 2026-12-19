@@ -10,7 +10,7 @@ from server.answers import run_question
 from server.maintenance import cleanup
 
 log=logging.getLogger("kw.worker")
-def main():
+def main(kind=None):
     settings.validate()
     embedding=Embedding()
     # Do not block ingestion if generation configuration/runtime is unavailable.
@@ -22,11 +22,12 @@ def main():
     while True:
         try:
             with tx() as c:
-                execute(c,"INSERT INTO worker_health(id,last_seen) VALUES('worker',now()) ON CONFLICT(id) DO UPDATE SET last_seen=now()")
-            if time.monotonic()-last_cleanup>300:
-                cleanup(); last_cleanup=time.monotonic()
-            schedule()
-            j=claim()
+                execute(c,"INSERT INTO worker_health(id,last_seen) VALUES(:id,now()) ON CONFLICT(id) DO UPDATE SET last_seen=now()",id=kind or "worker")
+            if kind in (None,'sync'):
+                if time.monotonic()-last_cleanup>300:
+                    cleanup(); last_cleanup=time.monotonic()
+                schedule()
+            j=claim(kind)
             if not j:
                 time.sleep(.75); continue
             try:
@@ -48,4 +49,6 @@ def main():
 
 if __name__=="__main__":
     logging.basicConfig(level=logging.INFO)
-    main()
+    import argparse
+    p=argparse.ArgumentParser();p.add_argument('--kind',choices=['sync','ask']);a=p.parse_args()
+    main(a.kind)

@@ -7,7 +7,7 @@ seed:
 api:
 	uvicorn server.main:app --host 127.0.0.1 --port 8000 --no-access-log
 worker:
-	python -m server.worker
+	@trap 'kill 0' INT TERM; python -m server.worker --kind sync & python -m server.worker --kind ask & wait
 test:
 	python -m pytest -m 'not integration'
 test-security:
