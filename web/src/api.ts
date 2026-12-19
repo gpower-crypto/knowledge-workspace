@@ -1,6 +1,6 @@
 // Versioned review contract; generated OpenAPI client still requires W0 executable validation.
 export interface Identity {user:{id:string;display_name:string;role:'reader'|'source_admin'};tenant:{id:string;name:string};csrf_token:string}
-export interface Source {state:'healthy'|'stale'|'degraded';last_verified_at:string|null;lease_until:string|null;can_ask:boolean;last_success_at?:string|null;active_job_id?:string|null;error_code?:string|null;job?:{id:string;state:string;stage:string}|null}
+export interface Source {provider_kind?:'simulator'|'drive';state:'healthy'|'stale'|'degraded';last_verified_at:string|null;lease_until:string|null;can_ask:boolean;last_success_at?:string|null;active_job_id?:string|null;error_code?:string|null;job?:{id:string;state:string;stage:string}|null}
 export interface Job {id:string;kind:'ask'|'sync';state:'queued'|'running'|'succeeded'|'failed'|'canceled';stage:string;updated_at:string;answer_id:string|null;error_code:string|null}
 export interface Citation {id:string;number:number;document_title:string;location_label:string}
 export interface Claim {text:string;citations:Citation[]}

@@ -59,7 +59,7 @@ def test_remote_scope_before_sql_and_snapshot_revoke(world,monkeypatch):
     # Isolated sync job is fenced. Actual remote access uses the injected fake only.
     with tx(t) as c: enqueue(c,t,"sync",None,str(uuid.uuid4()),{"mode":"incremental"})
     j=claim()
-    assert j["tenant_id"]==t
+    assert str(j["tenant_id"])==t
     assert drive_runtime.refresh_snapshot(j)
     with tx(t) as c:
         assert one(c,"SELECT remote_cursor FROM source WHERE tenant_id=:t",t=t)["remote_cursor"]=="new"

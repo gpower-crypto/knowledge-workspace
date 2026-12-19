@@ -13,7 +13,7 @@ from server.settings import settings
 from server.drive_runtime import reader_scope
 
 def active_session(c,t,u,session_id):
-    return one(c,"SELECT id FROM session WHERE tenant_id=:t AND user_id=:u AND id=:s AND expires_at>now()",t=t,u=u,s=session_id)
+    return one(c,"SELECT id FROM session WHERE tenant_id=:t AND user_id=:u AND id=:s AND expires_at>now() AND auth_mode=:mode",t=t,u=u,s=session_id,mode="google" if settings.profile=="production" else "local")
 
 def context_current(c,t,p,context):
     ids=[str(ch["document_id"]) for ch in context]

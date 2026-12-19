@@ -93,8 +93,10 @@ def decode_cursor(u,route,value,q=""):
 def live(): return {"status":"ok"}
 @app.get("/health/ready")
 def ready():
-    with tx() as c: one(c,"SELECT 1")
-    return {"status":"ok","scope":"database_only"}
+    with tx() as c:
+        one(c,"SELECT 1")
+        if not one(c,"SELECT id FROM worker_health WHERE last_seen>now()-interval '180 seconds' LIMIT 1"): raise HTTPException(503,"WORKER_UNAVAILABLE")
+    return {"status":"ok","scope":"database_and_worker_heartbeat"}
 
 # Local-only bounded in-process login throttling; shared-store rate limiting pending.
 _login_attempts={}
@@ -125,7 +127,7 @@ def source(req:Request):
         s=one(c,"SELECT *,verified_at+interval '60 seconds' AS lease_until FROM source WHERE tenant_id=:t",t=t)
         try: fresh(c,t); healthy=True
         except HTTPException: healthy=False
-        result={"state":"healthy" if healthy else ("degraded" if s["state"]=="degraded" else "stale"),"last_verified_at":s["verified_at"],"lease_until":s["lease_until"],"can_ask":healthy}
+        result={"provider_kind":s["provider_kind"],"state":"healthy" if healthy else ("degraded" if s["state"]=="degraded" else "stale"),"last_verified_at":s["verified_at"],"lease_until":s["lease_until"],"can_ask":healthy}
         if u["role"]=="source_admin":
             j=one(c,"SELECT id,state,stage FROM job WHERE tenant_id=:t AND kind='sync' ORDER BY created_at DESC LIMIT 1",t=t)
             result.update(last_success_at=s["last_success_at"],active_job_id=j["id"] if j and j["state"] in {"queued","running"} else None,error_code=s["error_code"],job=dict(j) if j else None)
