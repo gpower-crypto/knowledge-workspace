@@ -1,0 +1,24 @@
+name: Portfolio handoff evidence transfer and history audit
+on:
+  push:
+    branches: [verification/portfolio-handoff]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recover exact prior verification artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50506661135 -n deterministic-browser-evidence -D /tmp/browser
+          gh run download 50506661142 -n actual-model-evidence -D /tmp/model
+      - name: Audit tracked current and historical blobs and export synthetic evidence
+        run: python ops/handoff_audit.py
